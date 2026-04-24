@@ -2,20 +2,18 @@ import type { Metadata } from "next";
 import "@/app/globals.css";
 
 export const metadata: Metadata = {
-  title: "MedBook — Book Your Appointment",
-  description: "Find doctors and book appointments online",
+  title: "MedBook — Staff Portal",
+  description: "Staff portal for managing appointments",
 };
 
-export default function PatientLayout({
+export default function StaffLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-background">
-      {/* Patient header will go here */}
       <main>{children}</main>
-      {/* Patient bottom nav will go here */}
     </div>
   );
 }
