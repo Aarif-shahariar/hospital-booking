@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Specialties & Services ─────────────────────────────────────────
+
+model Specialty {
+  id          String    @id @default(cuid())
+  name        String
+  icon        String    @default("🏥")
+  description String
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  services        Service[]
+  doctorSpecialties DoctorSpecialty[]
+
+  @@map("specialties")
+}
+
+model Service {
+  id              String    @id @default(cuid())
+  specialtyId     String    @map("specialty_id")
+  name            String
+  durationMinutes Int       @map("duration_minutes")
+  price           Decimal   @db.Decimal(10, 2)
+  currency        String    @default("BDT")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  specialty   Specialty    @relation(fields: [specialtyId], references: [id])
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+// ─── Doctors ────────────────────────────────────────────────────────
+
+model Doctor {
+  id                 String    @id @default(cuid())
+  name               String
+  photoUrl           String?   @map("photo_url")
+  qualifications     String
+  experienceYears    Int       @map("experience_years")
+  bio                String?
+  consultationFee    Decimal   @map("consultation_fee") @db.Decimal(10, 2)
+  maxPatientsPerDay  Int       @default(30) @map("max_patients_per_day")
+  bufferMinutes      Int       @default(10) @map("buffer_minutes")
+  status             String    @default("active") // active | on_leave | inactive
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  doctorSpecialties DoctorSpecialty[]
+  doctorSchedules   DoctorSchedule[]
+  doctorTimeOff     DoctorTimeOff[]
+  appointments      Appointment[]
+
+  @@map("doctors")
+}
+
+model DoctorSpecialty {
+  doctorId    String @map("doctor_id")
+  specialtyId String @map("specialty_id")
+
+  doctor    Doctor    @relation(fields: [doctorId], references: [id])
+  specialty Specialty @relation(fields: [specialtyId], references: [id])
+
+  @@id([doctorId, specialtyId])
+  @@map("doctor_specialties")
+}
+
+model DoctorSchedule {
+  id         String   @id @default(cuid())
+  doctorId   String   @map("doctor_id")
+  dayOfWeek  Int      @map("day_of_week") // 0=Sun, 1=Mon, ... 6=Sat
+  startTime  String   @map("start_time") // "09:00"
+  endTime    String   @map("end_time") // "17:00"
+  lunchStart String?  @map("lunch_start") // "13:00"
+  lunchEnd   String?  @map("lunch_end") // "14:00"
+  isActive   Boolean  @default(true) @map("is_active")
+
+  doctor Doctor @relation(fields: [doctorId], references: [id])
+
+  @@unique([doctorId, dayOfWeek])
+  @@map("doctor_schedules")
+}
+
+model DoctorTimeOff {
+  id        String   @id @default(cuid())
+  doctorId  String   @map("doctor_id")
+  startDate DateTime @map("start_date")
+  endDate   DateTime @map("end_date")
+  type      String   // vacation | day_off | half_day | emergency
+  reason    String?
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  doctor Doctor @relation(fields: [doctorId], references: [id])
+
+  @@map("doctor_time_off")
+}
+
+// ─── Patients ───────────────────────────────────────────────────────
+
+model Patient {
+  id          String   @id @default(cuid())
+  name        String
+  phone       String
+  email       String?
+  dateOfBirth DateTime? @map("date_of_birth")
+  gender      String?
+  isGuest     Boolean  @default(false) @map("is_guest")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  appointments Appointment[]
+
+  @@unique([phone])
+  @@map("patients")
+}
+
+// ─── Staff ──────────────────────────────────────────────────────────
+
+model Staff {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  email     String   @unique
+  password  String
+  role      String   // admin | front_desk | doctor
+  shift     String   @default("full_day") // morning | evening | full_day
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("staff")
+}
+
+// ─── Appointments ───────────────────────────────────────────────────
+
+model Appointment {
+  id                String    @id @default(cuid())
+  serialNumber      Int       @map("serial_number")
+  patientId         String    @map("patient_id")
+  doctorId          String    @map("doctor_id")
+  serviceId         String?   @map("service_id")
+  date              DateTime
+  timeSlot          String    @map("time_slot") // "09:00"
+  reason            String?
+  status            String    @default("pending") // pending | confirmed | arrived | in_progress | completed | cancelled | no_show
+  bookedVia         String    @default("web") @map("booked_via") // app | web | phone | walk_in
+  bookedAt          DateTime  @default(now()) @map("booked_at")
+  confirmedAt       DateTime? @map("confirmed_at")
+  checkedInAt       DateTime? @map("checked_in_at")
+  startedAt         DateTime? @map("started_at")
+  completedAt       DateTime? @map("completed_at")
+  cancelledAt       DateTime? @map("cancelled_at")
+  cancellationReason String? @map("cancellation_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  doctor       Doctor       @relation(fields: [doctorId], references: [id])
+  service      Service?     @relation(fields: [serviceId], references: [id])
+  notifications Notification[]
+
+  @@unique([doctorId, date, serialNumber])
+  @@unique([doctorId, date, timeSlot])
+  @@map("appointments")
+}
+
+// ─── Notifications ──────────────────────────────────────────────────
+
+model Notification {
+  id            String    @id @default(cuid())
+  appointmentId String    @map("appointment_id")
+  type          String    // confirmation | reminder_24h | reminder_2h | cancellation | reschedule
+  channel       String    // sms | email | push
+  status        String    @default("pending") // pending | sent | delivered | failed
+  sentAt        DateTime? @map("sent_at")
+  content       String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+
+  @@map("notifications")
+}
+
+// ─── Notification Templates ─────────────────────────────────────────
+
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  type      String
+  channel   String
+  subject   String?
+  body      String
+  isActive  Boolean  @default(true) @map("is_active")
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([type, channel])
+  @@map("notification_templates")
+}
+
+// ─── Audit Logs ─────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  userRole   String?  @map("user_role")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  details    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
